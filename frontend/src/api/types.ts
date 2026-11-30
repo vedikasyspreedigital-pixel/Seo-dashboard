@@ -309,8 +309,9 @@ export interface RunRow {
   status: RowStatus;
   rankDisplay: string | null;
   rankingUrl: string | null;
-  /** Poisoned-page check: "suspect" = the results page didn't look like this keyword's usual page, rank unconfirmed. */
-  serpCheck?: { status: string; share: number | null; retried: boolean } | null;
+  /** Poisoned-page check: "suspect" = the results page didn't look like this keyword's usual page, rank unconfirmed.
+   *  Sharp-drop re-check (recheck_*, Serper): asked again 15s later, better answer kept; keptRank null = still not seen. */
+  serpCheck?: { status: string; share: number | null; retried: boolean; previousRank?: number | null; firstRank?: number | null; secondRank?: number | null; keptRank?: number | null } | null;
 }
 
 export interface ValidateRunFileResult {

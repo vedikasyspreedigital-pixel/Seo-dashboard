@@ -66,8 +66,8 @@ export interface RowDiagnosis {
   clientDomain: string | null;
   /** The counted URL isn't on the client's own website. */
   otherSite: boolean;
-  /** The poisoned-page check (serpCheck.ts), when it ran. */
-  pageCheck: { status: string; share: number | null; retried: boolean } | null;
+  /** The poisoned-page check (serpCheck.ts) or the sharp-drop re-check (dropRecheck.ts, recheck_*), when it ran. */
+  pageCheck: { status: string; share: number | null; retried: boolean; previousRank?: number | null; firstRank?: number | null; secondRank?: number | null; keptRank?: number | null } | null;
   /** Several readings (queue, DATAFORSEO_READINGS): each reading's rank and the middle one used. */
   readings: { ranks: string[]; used: string | null } | null;
   attempts: AttemptDiagnosis[];
@@ -92,6 +92,8 @@ export interface RunDiagnostics {
     organic: number;
     /** Poisoned-page check (serpCheck.ts): keywords compared with the previous run, asked again, really changed, still unconfirmed. */
     pageCheck: { checked: number; reAsked: number; changed: number; unconfirmed: number };
+    /** Sharp drops since the previous run asked again (dropRecheck.ts): how many, how many came back better, how many still not seen. */
+    dropRecheck: { asked: number; better: number; notSeen: number };
     /** Tries whose raw answer was already emptied (older than 40 days) -- no page/redirect numbers for them. */
     rawGone: number;
   };
@@ -146,9 +148,14 @@ function readingsOf(raw: unknown): RowDiagnosis["readings"] {
 }
 
 function pageCheckOf(raw: unknown): RowDiagnosis["pageCheck"] {
-  const c = raw as { status?: unknown; share?: unknown; retried?: unknown } | null | undefined;
+  const c = raw as { status?: unknown; share?: unknown; retried?: unknown; previousRank?: unknown; firstRank?: unknown; secondRank?: unknown; keptRank?: unknown } | null | undefined;
   if (!c || typeof c.status !== "string") return null;
-  return { status: c.status, share: typeof c.share === "number" ? c.share : null, retried: c.retried === true };
+  const out: NonNullable<RowDiagnosis["pageCheck"]> = { status: c.status, share: typeof c.share === "number" ? c.share : null, retried: c.retried === true };
+  if (c.status.startsWith("recheck_")) {
+    const n = (v: unknown) => (typeof v === "number" ? v : null);
+    Object.assign(out, { previousRank: n(c.previousRank), firstRank: n(c.firstRank), secondRank: n(c.secondRank), keptRank: n(c.keptRank) });
+  }
+  return out;
 }
 
 /** The pure part (tests): rows + their tries -> the table and the summary. */
@@ -224,10 +231,15 @@ export function buildDiagnostics(
       earlyStops,
       otherSiteMatches: out.filter((r) => r.otherSite).length,
       pageCheck: {
-        checked: out.filter((r) => r.pageCheck && r.pageCheck.status !== "no_previous").length,
-        reAsked: out.filter((r) => r.pageCheck?.retried).length,
+        checked: out.filter((r) => r.pageCheck && r.pageCheck.status !== "no_previous" && !r.pageCheck.status.startsWith("recheck_")).length,
+        reAsked: out.filter((r) => r.pageCheck?.retried && !r.pageCheck.status.startsWith("recheck_")).length,
         changed: out.filter((r) => r.pageCheck?.status === "changed").length,
         unconfirmed: out.filter((r) => r.pageCheck?.status === "suspect").length,
+      },
+      dropRecheck: {
+        asked: out.filter((r) => r.pageCheck?.status.startsWith("recheck_")).length,
+        better: out.filter((r) => r.pageCheck?.status === "recheck_better").length,
+        notSeen: out.filter((r) => r.pageCheck?.status.startsWith("recheck_") && r.pageCheck.keptRank == null).length,
       },
       redirects,
       converted,

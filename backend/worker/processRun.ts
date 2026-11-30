@@ -7,6 +7,8 @@ import { InvalidRowTransitionError } from '../statemachine/errors.js';
 import { recomputeRunCompletion } from '../statemachine/runTransitions.js';
 import { notifyRunCompletion } from '../notifications/createNotification.js';
 import type { DataForSeoCallResult, DataForSeoRequestPayload } from '../dataforseo/client.js';
+import { mapDataForSeoResponse } from '../dataforseo/mapResponse.js';
+import { RECHECK_DELAY_MS, betterRank, dropRecheckEnabled, isSharpDrop, previousRankOf, type DropRecheck } from '../dataforseo/dropRecheck.js';
 import { checkSerp, hasResults, poisonCheckEnabled, previousTopSites, type SerpCheck } from '../dataforseo/serpCheck.js';
 
 export type CallDataForSeoFn = (payload: DataForSeoRequestPayload) => Promise<DataForSeoCallResult>;
@@ -123,6 +125,32 @@ export async function processRun(
         serpCheck = { ...decided.check, previousRunId: previous?.runId ?? null };
       }
 
+      // Sharp-drop re-check (dropRecheck.ts, Serper's advice after 30 Nov): a keyword that fell hard since the previous
+      // run is asked again 15s later and the better answer is kept.
+      let dropCheck: DropRecheck | null = null;
+      if (!transportError && (body as { provider?: string } | undefined)?.provider === 'serper' && dropRecheckEnabled()) {
+        const rankFrom = (b: unknown) => {
+          const m = mapDataForSeoResponse({ httpStatus: 200, body: liveSendsTarget() ? b : applyTargetFilter(b, row.targetUrl), requestPayload });
+          return m.outcome === 'SUCCESS' ? { rank: (m.rankValue as number | null) ?? null } : null;
+        };
+        const first = rankFrom(body);
+        const previous = first ? await previousRankOf(row) : null;
+        if (first && previous != null && isSharpDrop(previous, first.rank)) {
+          await sleepFn(RECHECK_DELAY_MS);
+          const again = await callDataForSeo(requestPayload);
+          const second = again.transportError ? null : rankFrom(again.body);
+          const base = { previousRank: previous, firstRank: first.rank, retried: true as const, share: null };
+          if (!second) {
+            dropCheck = { status: 'recheck_failed', ...base, secondRank: null, keptRank: first.rank };
+          } else if (betterRank(first.rank, second.rank) === 'second') {
+            ({ httpStatus, body } = { httpStatus: again.httpStatus, body: again.body });
+            dropCheck = { status: 'recheck_better', ...base, secondRank: second.rank, keptRank: second.rank };
+          } else {
+            dropCheck = { status: 'recheck_same', ...base, secondRank: second.rank, keptRank: first.rank };
+          }
+        }
+      }
+
       const { row: updatedRow } = await recordAttemptAndApply(row.id, {
         requestPayload,
         httpStatus,
@@ -131,7 +159,8 @@ export async function processRun(
         mappingBody: body && !transportError && !liveSendsTarget() ? applyTargetFilter(body, row.targetUrl) : undefined,
       });
 
-      if (serpCheck) await prisma.rankingRow.update({ where: { id: row.id }, data: { serpCheck: serpCheck as object } });
+      const check = dropCheck ?? serpCheck;
+      if (check) await prisma.rankingRow.update({ where: { id: row.id }, data: { serpCheck: check as object } });
       if (updatedRow.status !== 'ERROR_RETRY') break; // COMPLETED or FAILED -- this row is done
       await sleepFn(backoffDelayMs(updatedRow.retryCount));
     }

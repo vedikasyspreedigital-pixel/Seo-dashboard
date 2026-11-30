@@ -463,6 +463,22 @@ export function RunDetailPage() {
                       ⚠ unconfirmed
                     </span>
                   )}
+                  {row.serpCheck?.status.startsWith('recheck_') && row.serpCheck.keptRank == null && row.serpCheck.previousRank != null && (
+                    <span
+                      title={`Ranked #${row.serpCheck.previousRank} last time. Not found now, even when asked again 15 seconds later. Serper says a missing result means "not seen this time", not a confirmed drop -- check this one by hand.`}
+                      className="ml-1.5 whitespace-nowrap font-sans text-[11px] font-medium text-amber-300"
+                    >
+                      ⚠ not seen (was #{row.serpCheck.previousRank})
+                    </span>
+                  )}
+                  {row.serpCheck?.status.startsWith('recheck_') && row.serpCheck.keptRank != null && (
+                    <span
+                      title={`Ranked #${row.serpCheck.previousRank} last time and dropped sharply, so it was asked again 15 seconds later: ${row.serpCheck.firstRank ?? 'not found'} then ${row.serpCheck.status === 'recheck_failed' ? 'no answer' : (row.serpCheck.secondRank ?? 'not found')}. The better one is shown.`}
+                      className="ml-1.5 whitespace-nowrap font-sans text-[11px] text-[var(--color-ink-faint)]"
+                    >
+                      ↻ asked twice
+                    </span>
+                  )}
                 </td>
                 <td className="max-w-xs truncate cell-compact">
                   {row.rankingUrl ? (

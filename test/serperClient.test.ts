@@ -44,7 +44,7 @@ test("client on page 2 -> rank counted across pages; stops after that page (2 cr
   const { fetchImpl, sent } = fakeSerper(14);
   const res = await createSerperCall({ fetchImpl, env })(buildLiveRequest(row));
   assert.equal(sent.length, 2);
-  assert.deepEqual({ q: sent[0].q, gl: sent[0].gl, hl: sent[0].hl, location: sent[0].location, page: sent[1].page }, { q: row.keyword, gl: "au", hl: "en", location: "Australia", page: 2 });
+  assert.deepEqual({ q: sent[0].q, gl: sent[0].gl, hl: sent[0].hl, location: sent[0].location, page: sent[1].page }, { q: row.keyword, gl: "au", hl: "en", location: undefined, page: 2 });
   const mapped = rankOf(res.body);
   assert.equal(mapped.outcome, "SUCCESS");
   assert.equal(mapped.rankValue, 14);

@@ -92,6 +92,13 @@ export function RunDebugPanel({ runId }: { runId: string }) {
                     <span className={s.pageCheck.unconfirmed ? 'font-medium text-amber-300' : ''}>unconfirmed: {s.pageCheck.unconfirmed}</span>
                   </span>
                 )}
+                {!!s.dropRecheck?.asked && (
+                  <span title="A keyword that fell sharply since the previous run (or went missing) is asked again 15 seconds later and the better answer is kept -- Serper's advice after the 30 Nov run.">
+                    Sharp drops asked again: {s.dropRecheck.asked} · better the second time: {s.dropRecheck.better}
+                    {' · '}
+                    <span className={s.dropRecheck.notSeen ? 'font-medium text-amber-300' : ''}>still not seen: {s.dropRecheck.notSeen}</span>
+                  </span>
+                )}
                 {s.rawGone > 0 && <span className="text-[var(--color-ink-faint)]">{s.rawGone} tries older than 40 days: no page details</span>}
               </div>
 
@@ -151,7 +158,7 @@ export function RunDebugPanel({ runId }: { runId: string }) {
                               </div>
                             )}
                             {r.pageCheck && r.pageCheck.status !== 'ok' && r.pageCheck.status !== 'no_previous' && (
-                              <div className={`text-[11px] ${r.pageCheck.status === 'suspect' ? 'font-medium text-amber-300' : 'text-[var(--color-ink-faint)]'}`}>{pageCheckLabel(r.pageCheck)}</div>
+                              <div className={`text-[11px] ${r.pageCheck.status === 'suspect' || (r.pageCheck.status.startsWith('recheck_') && r.pageCheck.keptRank == null) ? 'font-medium text-amber-300' : 'text-[var(--color-ink-faint)]'}`}>{pageCheckLabel(r.pageCheck)}</div>
                             )}
                           </td>
                           <td className="max-w-[280px] break-all py-1.5 pr-3">
@@ -184,8 +191,15 @@ export function RunDebugPanel({ runId }: { runId: string }) {
 }
 
 /** The poisoned-page check in the team's words. */
-function pageCheckLabel(c: { status: string; share: number | null } | null | undefined): string {
+function pageCheckLabel(
+  c: { status: string; share: number | null; previousRank?: number | null; firstRank?: number | null; secondRank?: number | null; keptRank?: number | null } | null | undefined,
+): string {
   if (!c) return '';
+  if (c.status.startsWith('recheck_')) {
+    const r = (v: number | null | undefined) => (v == null ? 'not found' : `#${v}`);
+    const second = c.status === 'recheck_failed' ? 'no answer' : r(c.secondRank);
+    return `${c.keptRank == null ? '⚠ ' : ''}Was #${c.previousRank} last run, asked twice: ${r(c.firstRank)} then ${second}${c.keptRank == null ? ' -- check by hand' : ''}`;
+  }
   const pct = c.share != null ? ` (${Math.round(c.share * 100)}% of last run's sites)` : '';
   switch (c.status) {
     case 'ok':

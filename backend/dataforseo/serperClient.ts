@@ -14,6 +14,11 @@ import type { DataForSeoCallResult, DataForSeoRequestPayload } from "./client.js
  * Google no longer returns 100 results per request (num=100 gives ~10), so up to 10 pages of 10 are fetched, one
  * Serper credit each, stopping at the page where the client's site appears (its Full URL domain, like DataForSEO's
  * stop_crawl_on_match). A keyword the client isn't in costs 10 credits.
+ *
+ * Serper's advice after the 30 Nov 2026 run (sites 20-60 places too low on many keywords, theirs was an incident on
+ * automated searches): for country-level tracking send only gl + hl (no location, no num); each page is a separate
+ * search and can repeat URLs, so a URL seen on an earlier page is skipped and positions count unique URLs only.
+ * Sharp drops are asked again in processRun.ts (dropRecheck.ts).
  */
 
 export const SERPER_URL = "https://google.serper.dev/search";
@@ -51,6 +56,18 @@ function hostOf(url: string): string {
   }
 }
 
+/** One key per result page: host without www, path without trailing slash, query without tracking params. */
+export function urlKey(url: string): string {
+  try {
+    const u = new URL(url);
+    for (const k of [...u.searchParams.keys()]) if (/^(srsltid|utm_|gclid|fbclid)/i.test(k)) u.searchParams.delete(k);
+    const query = u.searchParams.toString();
+    return `${u.hostname.toLowerCase().replace(/^www\./, "")}${u.pathname.replace(/\/+$/, "") || ""}${query ? `?${query}` : ""}`;
+  } catch {
+    return url.trim().toLowerCase();
+  }
+}
+
 function isClientSite(url: string, domain: string | null): boolean {
   if (!domain) return false;
   const h = hostOf(url);
@@ -81,6 +98,7 @@ export function createSerperCall({ fetchImpl = fetch, env = process.env }: { fet
     const gl = glOf(p.se_domain);
     const hl = hlOf(p.language_name);
     const items: Record<string, unknown>[] = [];
+    const seen = new Set<string>();
     let pages = 0;
     let reachedEnd = false;
     let credits = 0;
@@ -91,7 +109,7 @@ export function createSerperCall({ fetchImpl = fetch, env = process.env }: { fet
         res = await fetchImpl(SERPER_URL, {
           method: "POST",
           headers: { "X-API-KEY": key, "Content-Type": "application/json" },
-          body: JSON.stringify({ q: p.keyword, gl, hl, ...(p.location_name ? { location: p.location_name } : {}), num: 10, page }),
+          body: JSON.stringify({ q: p.keyword, gl, hl, page }),
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
       } catch (err) {
@@ -106,6 +124,9 @@ export function createSerperCall({ fetchImpl = fetch, env = process.env }: { fet
       pages = page;
       const organic = (body.organic ?? []).filter((o) => typeof o.link === "string" && o.link);
       for (const o of organic) {
+        const key = urlKey(o.link!);
+        if (seen.has(key)) continue; // a repeat from an earlier page doesn't take a position
+        seen.add(key);
         items.push({
           type: "organic",
           rank_group: items.length + 1,
