@@ -16,15 +16,19 @@ import { authedRequest } from "./helpers/authedRequest.js";
 // Advanced SEO flow (2026-10-16): the run's "Download Excel" shows the last
 // baseline next to the new ranks -- "Previous (<date>)" | "Ranks" | "Change"
 // -- so the team verifies against it; the verified upload / comparison /
-// email flow is unchanged. SEO's Excel is unchanged.
+// email flow is unchanged. Since 2026-12-01 the SEO team's Excel gets the same columns; any other workspace is unchanged.
 
 let auth: AuthFixture;
 let advancedWorkspaceId: string;
+let seoWorkspaceId: string;
 test.before(async () => {
   auth = await createAuthenticatedSession();
   const adv = await prisma.workspace.upsert({ where: { slug: "advanced-seo" }, update: {}, create: { slug: "advanced-seo", name: "Advanced SEO" } });
   advancedWorkspaceId = adv.id;
   await prisma.workspaceMembership.create({ data: { userId: auth.user.id, workspaceId: adv.id } });
+  const seo = await prisma.workspace.upsert({ where: { slug: "seo" }, update: {}, create: { slug: "seo", name: "SEO" } });
+  seoWorkspaceId = seo.id;
+  await prisma.workspaceMembership.create({ data: { userId: auth.user.id, workspaceId: seo.id } });
 });
 test.after(async () => {
   await auth.cleanup();
@@ -130,12 +134,23 @@ test("Advanced SEO Download Excel: Previous (date) | Ranks | Change, from the ba
   }
 });
 
-test("Advanced SEO without any baseline yet, and SEO clients: Download Excel is unchanged", async () => {
+test("SEO team's Download Excel gets the same Previous | Ranks | Change columns (2026-12-01)", async () => {
+  const { app, client, runId } = await setupRun(seoWorkspaceId, true);
+  try {
+    const { headers } = await sheetOf(await download(app, runId));
+    const r = headers.indexOf("Ranks") + 1;
+    assert.deepEqual(headers.slice(r - 2, r + 1), ["Previous (5th October 2026)", "Ranks", "Change"]);
+  } finally {
+    await cleanup(client.id);
+  }
+});
+
+test("Advanced SEO without any baseline yet, and other workspaces: Download Excel is unchanged", async () => {
   for (const [workspaceId, withBaseline] of [[advancedWorkspaceId, false], [auth.workspace.id, true]] as const) {
     const { app, client, runId } = await setupRun(workspaceId, withBaseline);
     try {
       const { headers } = await sheetOf(await download(app, runId));
-      assert.deepEqual(headers, Object.values(COLUMN_HEADERS), `no extra columns (${workspaceId === advancedWorkspaceId ? "advanced, no baseline" : "seo"})`);
+      assert.deepEqual(headers, Object.values(COLUMN_HEADERS), `no extra columns (${workspaceId === advancedWorkspaceId ? "advanced, no baseline" : "other workspace"})`);
     } finally {
       await cleanup(client.id);
     }

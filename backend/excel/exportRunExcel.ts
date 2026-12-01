@@ -29,8 +29,8 @@ export async function exportRunExcelBuffer(runId: string): Promise<{ buffer: Buf
   return { buffer, filename: run.sourceFilename };
 }
 
-/** Workspaces whose downloaded run Excel shows the last baseline next to the new ranks (2026-10-16). */
-const PREVIOUS_COLUMN_WORKSPACES = new Set(["advanced-seo"]);
+/** Workspaces whose downloaded run Excel shows the last baseline next to the new ranks (2026-10-16; SEO too since 2026-12-01). */
+const PREVIOUS_COLUMN_WORKSPACES = new Set(["advanced-seo", "seo"]);
 
 const PREVIOUS_HEADER_PREFIX = "Previous (";
 const CHANGE_HEADER = "Change";
@@ -49,7 +49,7 @@ export function changeLabel(previous: { rankValue: number | null } | undefined, 
 }
 
 /**
- * Advanced SEO: inserts "Previous (<baseline date>)" right BEFORE "Ranks" and
+ * Advanced SEO and SEO: inserts "Previous (<baseline date>)" right BEFORE "Ranks" and
  * "Change" right AFTER it, so the team verifies the new ranks next to the
  * ones they'll be compared with. The previous ranks come from the baseline
  * the report compares against -- the report's pinned one if it already
