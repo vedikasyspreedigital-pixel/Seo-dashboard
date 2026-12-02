@@ -39,7 +39,9 @@ export async function generateExcelPdfAttachment(reportId: string): Promise<Exce
   // August 2026 - 31st August 2026.pdf". Only filesystem-illegal
   // characters are stripped from the client name; spaces are kept.
   const { periodStart, periodEnd } = computeReportPeriod(report);
-  const safeClientName = report.client.name.replace(/[\\/:*?"<>|]/g, "").trim();
+  // Apostrophes too (2026-12-02): every send for "Arnold's Fibreglass Repairs" since 17 Nov was dropped by
+  // ClickUp right after Send, while a send to the same task with no apostrophe in the file name went through.
+  const safeClientName = report.client.name.replace(/[\\/:*?"<>|'’‘`]/g, "").trim();
   const filename = `${safeClientName} - Keyword Ranking Report - ${formatOrdinalDate(periodStart)} - ${formatOrdinalDate(periodEnd)}.pdf`;
   return { buffer, filename };
 }
