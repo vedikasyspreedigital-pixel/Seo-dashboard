@@ -51,7 +51,7 @@
 //      underscore). Not a typo in either place; genuinely two different
 //      components with two different class names.
 
-import { chromium, type Browser, type Page, type Locator } from "playwright";
+import { chromium, type Browser, type BrowserContext, type Page, type Locator } from "playwright";
 import { writeFile, rm, readdir, stat, mkdtemp } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -674,6 +674,19 @@ export function createClickUpEmailSender({
           );
         }
 
+        // The new entry above can be ClickUp's own on-screen copy shown while it is still saving/sending.
+        // Arnold's Fibreglass (17 Nov and 2 Dec 2026): it showed up, the sender reported SENT and closed
+        // the browser at once -- but on that task (4+ years of history, very slow to load) the email never
+        // reached ClickUp. So: give it time to finish, then open the task again in a fresh tab and only
+        // count it as sent once it is still there.
+        await page.waitForLoadState("networkidle", { timeout: SEND_SETTLE_MS }).catch(() => {});
+        const stayed = await confirmEmailAfterReload(() => openTaskAgain(context, params.clickupTaskUrl!), params.subject, entriesBeforeSend);
+        if (!stayed) {
+          throw new Error(
+            "Send was clicked and the email showed up for a moment, but it was gone after reopening the ClickUp task -- it was most likely NOT sent. Check the task; if it isn't there, send again.",
+          );
+        }
+
         // No follow-up "Report emailed to ... at ..." audit comment is
         // posted here -- the sent email itself already appears in the
         // task's own activity history (that's what the pre-send duplicate
@@ -994,6 +1007,43 @@ export function allPostedEntryIds(): string[] {
   return [...doc.querySelectorAll('[data-comment-id], [data-test="chat-room-items-list"] [data-id]:has([data-test="chat-item-presentational__container"])')]
     .map((e: any) => e.getAttribute("data-comment-id") || e.getAttribute("data-id"))
     .filter(Boolean);
+}
+
+/** How long to let ClickUp finish saving/sending after Send before reopening the task to check. */
+export const SEND_SETTLE_MS = 20_000;
+
+async function openTaskAgain(context: BrowserContext, url: string): Promise<Page> {
+  const page = await context.newPage();
+  await page.goto(url, { waitUntil: "domcontentloaded" });
+  await page
+    .getByText(/^(Status|Assignees|Priority)$/i)
+    .first()
+    .waitFor({ state: "visible", timeout: 60000 })
+    .catch(() => {});
+  return page;
+}
+
+/**
+ * After Send: open the task again (fresh tab) and look for a history entry with the subject that wasn't
+ * there before Send. Polls up to `timeoutMs` because the history loads in after the task panel.
+ */
+export async function confirmEmailAfterReload(
+  openFresh: () => Promise<Page>,
+  subject: string,
+  entriesBeforeSend: Set<string>,
+  { timeoutMs = 45_000, pollMs = 1500 } = {},
+): Promise<boolean> {
+  const fresh = await openFresh();
+  try {
+    for (const end = Date.now() + timeoutMs; ; ) {
+      const ids = await fresh.evaluate(postedEntryIdsWithSubject, { subject, exact: false }).catch(() => [] as string[]);
+      if (ids.some((id) => !entriesBeforeSend.has(id))) return true;
+      if (Date.now() >= end) return false;
+      await fresh.waitForTimeout(pollMs);
+    }
+  } finally {
+    await fresh.close().catch(() => {});
+  }
 }
 
 async function getComposerRoot(page: Page, timeoutMs = 8000): Promise<Locator | null> {

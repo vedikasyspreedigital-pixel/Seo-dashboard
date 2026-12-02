@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium, type Browser } from "playwright";
-import { allPostedEntryIds, postedEntryIdsWithSubject } from "../backend/reporting/clickupEmailSender.js";
+import { allPostedEntryIds, confirmEmailAfterReload, postedEntryIdsWithSubject } from "../backend/reporting/clickupEmailSender.js";
 
 // Audit 2026-10-27: after Send, the email sender accepted the subject ANYWHERE on the page -- the unsent
 // composer, or an older email whose subject contains it -- so an email that never went out could be
@@ -94,4 +94,34 @@ test("email verification: ClickUp's chat-style history -- a NEW chat item with t
     assert.equal(ids.some((id) => !before.has(id)), true);
     assert.deepEqual(await page.evaluate(postedEntryIdsWithSubject, { subject: SUBJECT, exact: true }), ["c2"], "and a retry's duplicate guard sees it");
   });
+});
+
+// Arnold's Fibreglass, 17 Nov and 2 Dec 2026: the email showed up on the page after Send, the sender said
+// SENT and closed the browser -- but the email never reached the task. Now the task is opened again and the
+// email must still be there.
+test("after Send: reopening the task must still show the new email, or it doesn't count as sent", async () => {
+  let browser: Browser | undefined;
+  try {
+    browser = await chromium.launch();
+    const b = browser;
+    const opener = (history: [string, string][]) => async () => {
+      const page = await b.newPage();
+      await page.setContent(taskPage({ history }));
+      return page;
+    };
+    const before = new Set(["c1"]);
+    assert.equal(await confirmEmailAfterReload(opener([["c1", "Older update"], ["c2", SUBJECT]]), SUBJECT, before), true, "still there: sent");
+    assert.equal(
+      await confirmEmailAfterReload(opener([["c1", "Older update"]]), SUBJECT, before, { timeoutMs: 300, pollMs: 100 }),
+      false,
+      "gone after reopening: not sent",
+    );
+    assert.equal(
+      await confirmEmailAfterReload(opener([["c1", `${SUBJECT} (old)`]]), SUBJECT, before, { timeoutMs: 300, pollMs: 100 }),
+      false,
+      "only an older email with that subject: not sent",
+    );
+  } finally {
+    await browser?.close();
+  }
 });
