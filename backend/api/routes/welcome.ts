@@ -29,7 +29,7 @@ import {
 //   PUT    /api/welcome/template        save it (subject, body)
 //   GET    /api/welcome/:id             one
 //   PATCH  /api/welcome/:id             change the inputs (clientName, projectName, clickupTask, to, cc,
-//                                       scopeSummary, timeline, projectManager, kickoffSlots)
+//                                       scopeSummary, timeline, projectManager, pointOfContact, kickoffSlots)
 //   PUT    /api/welcome/:id/draft       edit subject/body by hand (empty = back to the template)
 //   POST   /api/welcome/:id/sow         upload the SOW PDF (field "file")
 //   GET    /api/welcome/:id/sow         download it

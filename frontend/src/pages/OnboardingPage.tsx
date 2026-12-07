@@ -57,10 +57,11 @@ interface FormState {
   scopeSummary: string;
   timeline: string;
   projectManager: string;
+  pointOfContact: string;
   slots: [string, string, string];
 }
 
-const emptyForm: FormState = { clientName: '', projectName: '', clickupTask: '', to: '', cc: '', scopeSummary: '', timeline: '', projectManager: '', slots: ['', '', ''] };
+const emptyForm: FormState = { clientName: '', projectName: '', clickupTask: '', to: '', cc: '', scopeSummary: '', timeline: '', projectManager: '', pointOfContact: '', slots: ['', '', ''] };
 
 function formFrom(w: WelcomeEmailRecord): FormState {
   const s = w.kickoffSlots;
@@ -73,6 +74,7 @@ function formFrom(w: WelcomeEmailRecord): FormState {
     scopeSummary: w.scopeSummary ?? '',
     timeline: w.timeline ?? '',
     projectManager: w.projectManager ?? '',
+    pointOfContact: w.pointOfContact ?? '',
     slots: [s[0] ?? '', s[1] ?? '', s[2] ?? ''],
   };
 }
@@ -87,6 +89,7 @@ function inputFrom(f: FormState): WelcomeInput {
     scopeSummary: f.scopeSummary,
     timeline: f.timeline,
     projectManager: f.projectManager,
+    pointOfContact: f.pointOfContact,
     kickoffSlots: f.slots.filter((s) => s.trim()),
   };
 }
@@ -114,6 +117,9 @@ function DetailsFields({ form, setForm }: { form: FormState; setForm: (f: FormSt
       </FormField>
       <FormField label="Project manager (name in the email)" htmlFor="w-pm">
         <TextInput id="w-pm" value={form.projectManager} onChange={set('projectManager')} placeholder="Aayushi" />
+      </FormField>
+      <FormField label="Point of contact at SySpree (name, email/phone)" htmlFor="w-poc">
+        <TextInput id="w-poc" value={form.pointOfContact} onChange={set('pointOfContact')} placeholder="Caahill – caahill@syspree.com, +91 …" />
       </FormField>
       <FormField label="Timeline" htmlFor="w-timeline">
         <TextInput id="w-timeline" value={form.timeline} onChange={set('timeline')} placeholder="8 weeks" />

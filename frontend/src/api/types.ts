@@ -544,6 +544,7 @@ export interface WelcomeEmailRecord {
   scopeSummary: string | null;
   timeline: string | null;
   projectManager: string | null;
+  pointOfContact: string | null;
   kickoffSlots: string[];
   sowFileName: string | null;
   subject: string | null;
@@ -574,6 +575,7 @@ export interface WelcomeInput {
   scopeSummary?: string;
   timeline?: string;
   projectManager?: string;
+  pointOfContact?: string;
   kickoffSlots?: string[];
 }
 

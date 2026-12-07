@@ -77,6 +77,7 @@ const FULL = {
   scopeSummary: "- Website redesign on Wix Studio\n- 8 pages",
   timeline: "6 weeks",
   projectManager: "Aayushi",
+  pointOfContact: "Caahill (caahill@example.com)",
   kickoffSlots: ["Mon 9 Dec, 11:00 AM IST", "Tue 10 Dec, 3:00 PM IST", "Wed 11 Dec, 12:00 PM IST"],
 };
 
@@ -96,11 +97,13 @@ test("template: placeholders are filled; unknown {words} stay as typed", () => {
     scopeSummary: "x",
     timeline: null,
     projectManager: "Aayushi",
+    pointOfContact: "Caahill (caahill@example.com)",
     kickoffSlots: ["A", "B"],
   } as never);
   assert.equal(draft.subject, "Welcome Onboard – Wix Studio Website Redesign | Nutra Novel");
   assert.match(draft.body, /1\. A\n2\. B/);
   assert.match(draft.body, /Aayushi/);
+  assert.match(draft.body, /point of contact at SySpree will be Caahill \(caahill@example\.com\)/);
 });
 
 test("SOW file name: no apostrophes or path characters (ClickUp dropped Arnold's sends)", () => {
@@ -115,7 +118,7 @@ test("missing data: no draft until everything is there -- the page says what's m
   assert.equal(res.status, 201);
   assert.equal(res.body.status, "INCOMPLETE");
   assert.equal(res.body.subject, null);
-  for (const m of ["ClickUp task", "project name", "scope summary", "project manager", "kickoff time options", "SOW PDF"]) {
+  for (const m of ["ClickUp task", "project name", "scope summary", "project manager", "point of contact", "kickoff time options", "SOW PDF"]) {
     assert.ok(res.body.missing.includes(m), `missing should list ${m}`);
   }
   const approve = await authedRequest(app, csUser.cookie).post(`/api/welcome/${res.body.id}/approve`);

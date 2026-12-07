@@ -19,7 +19,7 @@ export const WELCOME_TEMPLATE_KEY = "welcome";
 export const WELCOME_STATUS = { INCOMPLETE: "INCOMPLETE", PENDING_APPROVAL: "PENDING_APPROVAL", SENT: "SENT" } as const;
 
 /** Placeholders the template may use. Anything else in {braces} is left as typed. */
-export const WELCOME_PLACEHOLDERS = ["client", "project", "scope", "timeline", "project_manager", "kickoff_options"] as const;
+export const WELCOME_PLACEHOLDERS = ["client", "project", "scope", "timeline", "project_manager", "point_of_contact", "kickoff_options"] as const;
 
 // Stand-in until the team pastes their real welcome email (the Nutra Novel one) in Settings -> Welcome template.
 export const DEFAULT_WELCOME_TEMPLATE = {
@@ -29,7 +29,7 @@ export const DEFAULT_WELCOME_TEMPLATE = {
     "Welcome onboard! We're delighted to start working with you on {project}.\n\n" +
     "Here is a quick summary of the agreed scope:\n{scope}\n\n" +
     "Timeline: {timeline}\n\n" +
-    "Your project manager will be {project_manager}, who will be your main point of contact throughout the project. " +
+    "Your project manager will be {project_manager}, and your point of contact at SySpree will be {point_of_contact}. " +
     "The detailed Scope of Work is attached for your reference.\n\n" +
     "To get started, we'd like to schedule a kickoff meeting. Please let us know which of these times works best for you:\n" +
     "{kickoff_options}\n\n" +
@@ -71,13 +71,14 @@ const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(String).filt
 const text = (v: string | null | undefined) => (v ?? "").trim();
 
 /** What still has to be filled in before a draft can go for approval (empty = ready). */
-export function missingForWelcome(w: Pick<WelcomeEmail, "to" | "clickupTaskId" | "projectName" | "scopeSummary" | "projectManager" | "kickoffSlots" | "sowFileName">): string[] {
+export function missingForWelcome(w: Pick<WelcomeEmail, "to" | "clickupTaskId" | "projectName" | "scopeSummary" | "projectManager" | "pointOfContact" | "kickoffSlots" | "sowFileName">): string[] {
   const missing: string[] = [];
   if (strings(w.to).length === 0) missing.push("client email");
   if (!text(w.clickupTaskId)) missing.push("ClickUp task");
   if (!text(w.projectName)) missing.push("project name");
   if (!text(w.scopeSummary)) missing.push("scope summary");
   if (!text(w.projectManager)) missing.push("project manager");
+  if (!text(w.pointOfContact)) missing.push("point of contact");
   if (strings(w.kickoffSlots).length === 0) missing.push("kickoff time options");
   if (!w.sowFileName) missing.push("SOW PDF");
   return missing;
@@ -113,6 +114,7 @@ export function buildWelcomeDraft(template: { subject: string; body: string }, w
     scope: text(w.scopeSummary),
     timeline: text(w.timeline) || "as per the attached Scope of Work",
     project_manager: text(w.projectManager),
+    point_of_contact: text(w.pointOfContact),
     kickoff_options: slots.map((s, i) => `${i + 1}. ${s}`).join("\n"),
   };
   return { subject: fillTemplate(template.subject, values).trim(), body: fillTemplate(template.body, values).trim() };
@@ -147,6 +149,7 @@ export interface WelcomeInput {
   scopeSummary?: unknown;
   timeline?: unknown;
   projectManager?: unknown;
+  pointOfContact?: unknown;
   kickoffSlots?: unknown;
 }
 
@@ -165,6 +168,7 @@ function cleanInput(input: WelcomeInput) {
   if (input.scopeSummary !== undefined) data.scopeSummary = str(input.scopeSummary)?.slice(0, 5000) ?? null;
   if (input.timeline !== undefined) data.timeline = str(input.timeline)?.slice(0, 500) ?? null;
   if (input.projectManager !== undefined) data.projectManager = str(input.projectManager)?.slice(0, 200) ?? null;
+  if (input.pointOfContact !== undefined) data.pointOfContact = str(input.pointOfContact)?.slice(0, 300) ?? null;
   if (input.kickoffSlots !== undefined) {
     const slots = (Array.isArray(input.kickoffSlots) ? input.kickoffSlots : String(input.kickoffSlots ?? "").split("\n"))
       .map((s) => String(s).trim())
@@ -305,6 +309,7 @@ export function viewWelcome(w: WelcomeEmail) {
     scopeSummary: w.scopeSummary,
     timeline: w.timeline,
     projectManager: w.projectManager,
+    pointOfContact: w.pointOfContact,
     kickoffSlots: strings(w.kickoffSlots),
     sowFileName: w.sowFileName,
     subject: w.subject,
