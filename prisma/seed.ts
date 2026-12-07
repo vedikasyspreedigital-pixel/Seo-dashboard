@@ -9,6 +9,7 @@ import { prisma } from "../backend/db/client.js";
 const WORKSPACES = [
   { slug: "seo", name: "SEO" },
   { slug: "advanced-seo", name: "Advanced SEO" },
+  { slug: "cs", name: "CS" },
 ];
 
 for (const workspace of WORKSPACES) {

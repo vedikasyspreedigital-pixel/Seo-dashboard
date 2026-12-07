@@ -528,3 +528,60 @@ export interface BaselineRecord {
   createdAt: string;
   rowCount: number;
 }
+
+// -- Welcome Onboard emails (CS workspace, 2026-12-04) -------------------------------------------
+
+export type WelcomeStatus = 'INCOMPLETE' | 'PENDING_APPROVAL' | 'SENDING' | 'SENT';
+
+export interface WelcomeEmailRecord {
+  id: string;
+  clientName: string;
+  projectName: string | null;
+  clickupTaskId: string | null;
+  clickupTaskUrl: string | null;
+  to: string[];
+  cc: string[];
+  scopeSummary: string | null;
+  timeline: string | null;
+  projectManager: string | null;
+  kickoffSlots: string[];
+  sowFileName: string | null;
+  subject: string | null;
+  body: string | null;
+  draftEditedBy: string | null;
+  status: WelcomeStatus;
+  missing: string[];
+  approvedBy: string | null;
+  approvedVia: string | null;
+  sentAt: string | null;
+  sentTo: string[];
+  sentCc: string[];
+  sendError: string | null;
+  sendErrorAt: string | null;
+  clientRepliedAt: string | null;
+  clientReplyText: string | null;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WelcomeInput {
+  clientName?: string;
+  projectName?: string;
+  clickupTask?: string;
+  to?: string;
+  cc?: string;
+  scopeSummary?: string;
+  timeline?: string;
+  projectManager?: string;
+  kickoffSlots?: string[];
+}
+
+export interface WelcomeTemplate {
+  subject: string;
+  body: string;
+  updatedBy: string | null;
+  updatedAt: string | null;
+  isDefault: boolean;
+  placeholders: string[];
+}

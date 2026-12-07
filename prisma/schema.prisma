@@ -120,6 +120,7 @@ model Workspace {
   memberships   WorkspaceMembership[]
   notifications Notification[]
   runSlots      RunSlot[]
+  welcomeEmails WelcomeEmail[]
 
   @@map("workspaces")
 }
@@ -717,4 +718,65 @@ model DomainReport {
 
   @@index([clientId, createdAt])
   @@map("domain_reports")
+}
+
+// Welcome Onboard email (2026-12-04) -- the CS team's first email to a new client, sent ONCE through the
+// client's ClickUp task (Email tab), like the ranking reports. Lives in the "cs" workspace. CS fills in the
+// inputs (client emails, project, scope, kickoff slots, SOW PDF); the dashboard builds the subject/body from
+// the editable "welcome" EmailTemplate (no AI). Nothing is sent without a human approval -- in the dashboard,
+// or by the WhatsApp bot after CS replies "ok" (backend/api/routes/welcomeBot.ts).
+model WelcomeEmail {
+  id              String    @id @default(uuid())
+  workspaceId     String    @map("workspace_id")
+  workspace       Workspace @relation(fields: [workspaceId], references: [id])
+  clientName      String    @map("client_name")
+  projectName     String?   @map("project_name")
+  clickupTaskId   String?   @map("clickup_task_id")
+  to              Json      @default("[]")
+  cc              Json      @default("[]")
+  scopeSummary    String?   @map("scope_summary")
+  timeline        String?
+  projectManager  String?   @map("project_manager")
+  kickoffSlots    Json      @default("[]") @map("kickoff_slots")
+  // The SOW PDF, attached to the email (uploads/welcome-sow/<id>.pdf); null = not uploaded yet.
+  sowFileName     String?   @map("sow_file_name")
+  // The draft. Rebuilt from the template whenever the inputs change, unless someone edited it by hand.
+  subject         String?
+  body            String?
+  draftEditedBy   String?   @map("draft_edited_by")
+  // INCOMPLETE (something missing, see draft rules) | PENDING_APPROVAL | SENT. sendingAt = being sent now.
+  status          String    @default("INCOMPLETE")
+  pendingAt       DateTime? @map("pending_at") // when it last became PENDING_APPROVAL (the bot's "new draft")
+  approvedBy      String?   @map("approved_by")
+  approvedAt      DateTime? @map("approved_at")
+  approvedVia     String?   @map("approved_via") // "dashboard" | "whatsapp"
+  sendingAt       DateTime? @map("sending_at")
+  sentAt          DateTime? @map("sent_at")
+  sentTo          Json?     @map("sent_to")
+  sentCc          Json?     @map("sent_cc")
+  sentSubject     String?   @map("sent_subject")
+  sentBody        String?   @map("sent_body")
+  sendError       String?   @map("send_error")
+  sendErrorAt     DateTime? @map("send_error_at")
+  // The client's reply on the task, once one is seen (filled by the reply check, a later step).
+  clientRepliedAt DateTime? @map("client_replied_at")
+  clientReplyText String?   @map("client_reply_text")
+  createdBy       String?   @map("created_by")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@index([workspaceId, createdAt])
+  @@index([updatedAt])
+  @@map("welcome_emails")
+}
+
+// Email templates the team edits in the dashboard (2026-12-04) -- today only key "welcome".
+model EmailTemplate {
+  key       String   @id
+  subject   String
+  body      String
+  updatedBy String?  @map("updated_by")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("email_templates")
 }

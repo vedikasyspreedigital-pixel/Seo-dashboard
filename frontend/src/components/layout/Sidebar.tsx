@@ -1,7 +1,8 @@
 import { NavLink } from 'react-router-dom';
 import type { ComponentType, SVGProps } from 'react';
 import { SantaHat } from './Festive';
-import { BarChartIcon, ClockIcon, TargetIcon, CompareIcon, DocumentIcon, GlobeIcon, GridIcon, LayoutIcon, SettingsIcon, UserIcon } from '../ui/icons';
+import { useSession } from '../../context/SessionContext';
+import { BarChartIcon, ClockIcon, TargetIcon, CompareIcon, DocumentIcon, GlobeIcon, GridIcon, LayoutIcon, MailIcon, SettingsIcon, UserIcon } from '../ui/icons';
 
 function SidebarIcon({
   to,
@@ -48,6 +49,9 @@ function SidebarIcon({
 }
 
 export function Sidebar() {
+  // Onboarding (Welcome Onboard emails) is the CS team's page -- only shown to members of the CS workspace.
+  const { workspaces } = useSession();
+  const inCs = workspaces.some((w) => w.slug === 'cs');
   return (
     <aside className="flex h-screen w-[84px] shrink-0 flex-col items-center gap-1.5 border-r border-[var(--color-border)] py-6">
       <div className="relative mb-5 flex h-11 w-11 items-center justify-center rounded-full accent-fill bg-gradient-to-br from-brand-400 to-brand-600 text-white shadow-[0_0_15px_rgba(139,92,246,0.3),0_0_35px_rgba(139,92,246,0.12)]">
@@ -63,6 +67,7 @@ export function Sidebar() {
         <SidebarIcon to="/reports" icon={DocumentIcon} label="Reports" />
         <SidebarIcon to="/compare" icon={CompareIcon} label="Compare Reports" />
         <SidebarIcon to="/domain-intelligence" icon={GlobeIcon} label="Domain Intelligence" />
+        {inCs && <SidebarIcon to="/onboarding" icon={MailIcon} label="Onboarding (welcome emails)" />}
       </nav>
 
       <div className="mt-auto flex flex-col items-center gap-2">

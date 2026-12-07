@@ -27,6 +27,9 @@ import type {
   SessionInfo,
   UpdateClientInput,
   ValidateRunFileResult,
+  WelcomeEmailRecord,
+  WelcomeInput,
+  WelcomeTemplate,
 } from './types';
 
 // Local dev: Vite proxies /api to the local backend (same origin), so this
@@ -1275,4 +1278,47 @@ export type DomainHistoryReport = DomainReport & { clientName: string; clientTas
 export async function getDomainHistory(workspaceId: string): Promise<DomainHistoryReport[]> {
   const res = await apiFetch(`/domain-intel/history?workspaceId=${encodeURIComponent(workspaceId)}`);
   return handle<DomainHistoryReport[]>(res);
+}
+
+// -- Welcome Onboard emails (CS workspace, 2026-12-04) -------------------------------------------
+
+const jsonInit = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+});
+
+export async function getWelcomeEmails(): Promise<WelcomeEmailRecord[]> {
+  return handle<WelcomeEmailRecord[]>(await apiFetch('/welcome'));
+}
+export async function createWelcomeEmail(input: WelcomeInput): Promise<WelcomeEmailRecord> {
+  return handle<WelcomeEmailRecord>(await apiFetch('/welcome', jsonInit('POST', input)));
+}
+export async function updateWelcomeEmail(id: string, input: WelcomeInput): Promise<WelcomeEmailRecord> {
+  return handle<WelcomeEmailRecord>(await apiFetch(`/welcome/${id}`, jsonInit('PATCH', input)));
+}
+/** Empty subject/body = back to the template's wording. */
+export async function editWelcomeDraft(id: string, subject: string, body: string): Promise<WelcomeEmailRecord> {
+  return handle<WelcomeEmailRecord>(await apiFetch(`/welcome/${id}/draft`, jsonInit('PUT', { subject, body })));
+}
+export async function uploadWelcomeSow(id: string, file: File): Promise<WelcomeEmailRecord> {
+  const formData = new FormData();
+  formData.append('file', file);
+  return handle<WelcomeEmailRecord>(await apiFetch(`/welcome/${id}/sow`, { method: 'POST', body: formData }));
+}
+export function getWelcomeSowUrl(id: string): string {
+  return `${BASE}/welcome/${id}/sow`;
+}
+export async function approveWelcomeEmail(id: string, resend = false): Promise<WelcomeEmailRecord> {
+  return handle<WelcomeEmailRecord>(await apiFetch(`/welcome/${id}/${resend ? 'resend' : 'approve'}`, { method: 'POST' }));
+}
+export async function deleteWelcomeEmail(id: string): Promise<void> {
+  const res = await apiFetch(`/welcome/${id}`, { method: 'DELETE' });
+  if (!res.ok) await handle(res);
+}
+export async function getWelcomeTemplate(): Promise<WelcomeTemplate> {
+  return handle<WelcomeTemplate>(await apiFetch('/welcome/template'));
+}
+export async function saveWelcomeTemplate(subject: string, body: string): Promise<WelcomeTemplate> {
+  return handle<WelcomeTemplate>(await apiFetch('/welcome/template', jsonInit('PUT', { subject, body })));
 }

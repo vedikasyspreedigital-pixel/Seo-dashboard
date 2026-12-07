@@ -1,3 +1,5 @@
+import { createWelcomeRouter } from "./routes/welcome.js";
+import { createWelcomeBotRouter } from "./routes/welcomeBot.js";
 import express from "express";
 import multer from "multer";
 import { authRouter } from "./routes/auth.js";
@@ -116,6 +118,10 @@ export function createApp(
   app.use("/api/storage", storageRouter);
   // The office Chrome agent (Domain Intelligence fetching) -- token-protected, off unless DOMAIN_INTEL_AGENT_TOKEN is set.
   app.use("/api/agent", createAgentRouter());
+  // Welcome Onboard emails (CS workspace) + the WhatsApp assistant's token-protected API for them
+  // (off unless WELCOME_BOT_TOKEN is set).
+  app.use("/api/welcome", createWelcomeRouter(reportingDeps.sendEmail));
+  app.use("/api/bot/welcome", createWelcomeBotRouter(reportingDeps.sendEmail));
 
   // Reports the actual mode/endpoint this running process was constructed
   // with -- not a config file's intent, but what this process's

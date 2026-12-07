@@ -102,6 +102,10 @@ const sessionStatePathByWorkspace: Record<string, string> = {};
 if (process.env.CLICKUP_SESSION_PATH_ADVANCED_SEO) {
   sessionStatePathByWorkspace['advanced-seo'] = process.env.CLICKUP_SESSION_PATH_ADVANCED_SEO;
 }
+// Welcome Onboard emails (CS workspace) -- only if CS's tasks need a different ClickUp login than the default.
+if (process.env.CLICKUP_SESSION_PATH_CS) {
+  sessionStatePathByWorkspace['cs'] = process.env.CLICKUP_SESSION_PATH_CS;
+}
 
 const sendEmail = useClickUp
   ? createClickUpEmailSender({

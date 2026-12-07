@@ -12,6 +12,7 @@ import { PortfolioPage } from './pages/PortfolioPage';
 import { ClientViewPage } from './pages/ClientViewPage';
 import { CompareReportsPage } from './pages/CompareReportsPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { OnboardingPage } from './pages/OnboardingPage';
 import { DomainIntelligencePage } from './pages/DomainIntelligencePage';
 import { AnalyticsPreviewPage } from './pages/report-wizard/AnalyticsPreviewPage';
 import { ReportPreviewWizardPage } from './pages/report-wizard/ReportPreviewWizardPage';
@@ -46,6 +47,7 @@ export default function App() {
         <Route path="/compare" element={<CompareReportsPage />} />
         <Route path="/domain-intelligence" element={<DomainIntelligencePage />} />
         <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/onboarding" element={<OnboardingPage />} />
         <Route path="/reports/:reportId/analytics" element={<AnalyticsPreviewPage />} />
         <Route path="/reports/:reportId/preview" element={<ReportPreviewWizardPage />} />
         <Route path="/reports/:reportId/email" element={<EmailDraftPage />} />
