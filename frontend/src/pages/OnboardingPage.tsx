@@ -102,7 +102,7 @@ function DetailsFields({ form, setForm }: { form: FormState; setForm: (f: FormSt
         <TextInput id="w-project" value={form.projectName} onChange={set('projectName')} placeholder="Wix Studio Website Redesign" />
       </FormField>
       <div className="sm:col-span-2">
-        <FormField label="ClickUp task (Welcome Onboard list) -- the email is sent from this task" htmlFor="w-task">
+        <FormField label="ClickUp task (Welcome Onboard list) — the email is sent from this task" htmlFor="w-task">
           <TextInput id="w-task" value={form.clickupTask} onChange={set('clickupTask')} placeholder="https://app.clickup.com/t/…" />
         </FormField>
       </div>
@@ -124,7 +124,7 @@ function DetailsFields({ form, setForm }: { form: FormState; setForm: (f: FormSt
         </FormField>
       </div>
       <div className="sm:col-span-2">
-        <p className="mb-1.5 text-xs font-medium text-[var(--color-ink-muted)]">Kickoff meeting -- 3 time options</p>
+        <p className="mb-1.5 text-xs font-medium text-[var(--color-ink-muted)]">Kickoff meeting — 3 time options</p>
         <div className="grid gap-2 sm:grid-cols-3">
           {form.slots.map((v, i) => (
             <TextInput
@@ -179,7 +179,7 @@ function WelcomeEditor({ w, isAdmin, onChange, onClose }: { w: WelcomeEmailRecor
         <AlertPanel tone="info">
           <p className="text-sm">
             Sent {fmt(w.sentAt)} to {w.sentTo.join(', ')}
-            {w.sentCc.length ? ` (cc ${w.sentCc.join(', ')})` : ''} -- approved by {w.approvedBy}.
+            {w.sentCc.length ? ` (cc ${w.sentCc.join(', ')})` : ''} — approved by {w.approvedBy}.
           </p>
           {w.clientRepliedAt && <p className="mt-2 text-sm">Client replied {fmt(w.clientRepliedAt)}: “{w.clientReplyText}”</p>}
         </AlertPanel>
@@ -234,12 +234,18 @@ function WelcomeEditor({ w, isAdmin, onChange, onClose }: { w: WelcomeEmailRecor
         </div>
         {w.missing.length > 0 ? (
           <AlertPanel tone="warning">
-            <p className="text-sm">No draft yet -- missing: {w.missing.join(', ')}.</p>
+            <p className="text-sm">No draft yet — missing: {w.missing.join(', ')}.</p>
           </AlertPanel>
         ) : (
           <div className="space-y-3">
             <TextInput aria-label="Subject" value={subject} disabled={locked} onChange={(e) => setSubject(e.target.value)} />
-            <Textarea aria-label="Body" rows={14} value={body} disabled={locked} onChange={(e) => setBody(e.target.value)} />
+            {locked ? (
+              <div aria-label="Body" className="whitespace-pre-wrap rounded-xl border border-[var(--color-border)] bg-overlay/[0.02] px-4 py-3 text-sm leading-relaxed">
+                {body}
+              </div>
+            ) : (
+              <Textarea aria-label="Body" rows={14} value={body} onChange={(e) => setBody(e.target.value)} />
+            )}
             {!locked && (
               <div className="flex flex-wrap justify-end gap-2">
                 {w.draftEditedBy && (
@@ -300,6 +306,11 @@ function WelcomeEditor({ w, isAdmin, onChange, onClose }: { w: WelcomeEmailRecor
             {busy === 'send' ? <Spinner /> : 'Send again (admin)'}
           </Button>
         )}
+        {sent && !isAdmin && (
+          <Button variant="secondary" onClick={onClose}>
+            Close
+          </Button>
+        )}
       </div>
     </div>
   );
@@ -327,7 +338,7 @@ function TemplateEditor({ onClose }: { onClose: () => void }) {
     <div className="space-y-3">
       <p className="text-sm text-[var(--color-ink-muted)]">
         Fill-ins: {tpl.placeholders.map((p) => `{${p}}`).join(' ')}. Drafts nobody edited by hand switch to the new wording when you save.
-        {tpl.isDefault ? ' (This is the stand-in wording -- paste your real welcome email here.)' : tpl.updatedBy ? ` Last saved by ${tpl.updatedBy}.` : ''}
+        {tpl.isDefault ? ' (This is the stand-in wording — paste your real welcome email here.)' : tpl.updatedBy ? ` Last saved by ${tpl.updatedBy}.` : ''}
       </p>
       <TextInput aria-label="Template subject" value={subject} onChange={(e) => setSubject(e.target.value)} />
       <Textarea aria-label="Template body" rows={18} value={body} onChange={(e) => setBody(e.target.value)} />
@@ -447,8 +458,8 @@ export function OnboardingPage() {
           <EmptyState label={filter === 'sent' ? 'No welcome emails sent yet' : 'Nothing to do'} hint="Add a new client to draft their welcome email." />
         )}
         {shown.map((w) => (
-          <Card key={w.id}>
-            <button type="button" onClick={() => setOpenId(w.id)} className="flex w-full flex-wrap items-center justify-between gap-3 text-left">
+          <Card key={w.id} className="overflow-hidden">
+            <button type="button" onClick={() => setOpenId(w.id)} className="flex w-full flex-wrap items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-overlay/[0.03]">
               <div className="min-w-0">
                 <p className="font-medium">
                   {w.clientName}
@@ -470,11 +481,11 @@ export function OnboardingPage() {
         ))}
       </div>
 
-      <Modal open={Boolean(open)} onClose={() => setOpenId(null)} title={open ? `Welcome email -- ${open.clientName}` : ''} wide>
+      <Modal open={Boolean(open)} onClose={() => setOpenId(null)} title={open ? `Welcome email — ${open.clientName}` : ''} wide>
         {open && <WelcomeEditor key={`${open.id}:${open.updatedAt}`} w={open} isAdmin={user?.role === 'admin'} onChange={replace} onClose={() => setOpenId(null)} />}
       </Modal>
 
-      <Modal open={adding} onClose={() => setAdding(false)} title="New client -- welcome email" wide>
+      <Modal open={adding} onClose={() => setAdding(false)} title="New client — welcome email" wide>
         <div className="space-y-4">
           <p className="text-sm text-[var(--color-ink-muted)]">Fill in what you have; the draft appears once everything (and the SOW PDF) is there.</p>
           <DetailsFields form={addForm} setForm={setAddForm} />
