@@ -818,6 +818,12 @@ export async function rejectReport(reportId: string): Promise<RankingReport> {
   return handle<RankingReport>(res);
 }
 
+/** Approved but not sent -> back to Pending approval, so files and the email can be changed again. */
+export async function backToDraft(reportId: string): Promise<RankingReport> {
+  const res = await apiFetch(`/reports/${reportId}/back-to-draft`, { method: 'POST' });
+  return handle<RankingReport>(res);
+}
+
 // -- Notifications ----------------------------------------------------------
 
 export async function getNotifications(workspaceId: string): Promise<NotificationsResponse> {

@@ -17,6 +17,7 @@ import {
   markSending,
   markSendFailed,
   markSent,
+  backToDraft,
 } from "../backend/reporting/reportTransitions.js";
 import { InvalidReportTransitionError } from "../backend/reporting/errors.js";
 import { ReportStatus } from "@prisma/client";
@@ -74,6 +75,8 @@ test("report transition graph matches the locked design", () => {
   // the atomically-claimed SENDING state first (see approveAndSend.ts).
   assert.equal(isValidReportTransition(ReportStatus.APPROVED, ReportStatus.SENDING), true);
   assert.equal(isValidReportTransition(ReportStatus.APPROVED, ReportStatus.SENT), false);
+  assert.equal(isValidReportTransition(ReportStatus.APPROVED, ReportStatus.PENDING_APPROVAL), true);
+  assert.equal(isValidReportTransition(ReportStatus.SENDING, ReportStatus.PENDING_APPROVAL), false);
   assert.equal(isValidReportTransition(ReportStatus.SENDING, ReportStatus.SENT), true);
   // A failed send reverts the claim so a legitimate retry stays possible.
   assert.equal(isValidReportTransition(ReportStatus.SENDING, ReportStatus.APPROVED), true);
@@ -400,4 +403,37 @@ test("markSent: auditCommentPosted defaults to null when omitted, and stores wha
 
 test.after(async () => {
   await prisma.$disconnect();
+});
+
+test("backToDraft: APPROVED (send failed) -> PENDING_APPROVAL, approval and old send error cleared; SENDING/SENT refused", async () => {
+  const client = await makeClient(`Report Transitions - backToDraft ${randomUUID()}`);
+  try {
+    const run = await makeRun(client.id);
+    const report = await makeReport(client.id, run.id);
+    await markAnalysisReady(report.id, { analyticsJson: {}, analysisJson: {} });
+    await markReportReady(report.id, {});
+    await markEmailDrafted(report.id, { emailSubject: "s", emailBody: "b", resolvedRecipients: ["a@example.com"] });
+    await submitForApproval(report.id);
+    await approveReport(report.id, { approvedBy: "om@syspreedigital.com" });
+    await markSending(report.id);
+    await markSendFailed(report.id, { errorMessage: "ClickUp composer timed out" });
+
+    const back = await backToDraft(report.id);
+    assert.equal(back.status, ReportStatus.PENDING_APPROVAL);
+    assert.equal(back.approvedBy, null);
+    assert.equal(back.approvedAt, null);
+    assert.equal(back.lastErrorMessage, null);
+    assert.equal(back.emailSubject, "s");
+
+    // Not from PENDING_APPROVAL (already a draft), SENDING (a send is running) or SENT.
+    await assert.rejects(() => backToDraft(report.id), InvalidReportTransitionError);
+    await approveReport(report.id, { approvedBy: "om@syspreedigital.com" });
+    await markSending(report.id);
+    await assert.rejects(() => backToDraft(report.id), InvalidReportTransitionError);
+    await markSent(report.id);
+    await assert.rejects(() => backToDraft(report.id), InvalidReportTransitionError);
+    assert.equal((await prisma.rankingReport.findUniqueOrThrow({ where: { id: report.id } })).status, ReportStatus.SENT);
+  } finally {
+    await cleanupClient(client.id);
+  }
 });

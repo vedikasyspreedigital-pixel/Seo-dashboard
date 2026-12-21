@@ -13,9 +13,10 @@ import { Modal } from '../../components/ui/Modal';
 import { EmailTemplateToggle } from '../../components/report/EmailTemplateToggle';
 import { ExtraAttachmentsCard } from '../../components/report/ExtraAttachmentsCard';
 import { Badge } from '../../components/ui/Badge';
+import { AlertPanel } from '../../components/ui/AlertPanel';
 import { resumeRouteForStatus } from '../../components/report/reportFlowRoute';
 import { canRegenerate, canApproveOrReject, isDraftEditable } from '../../components/report/reportStatus';
-import { getReport, regenerateEmailDraft, rejectReport, setEmailVariant, updateReportDraft, type UpdateReportDraftInput } from '../../api/client';
+import { backToDraft, getReport, regenerateEmailDraft, rejectReport, setEmailVariant, updateReportDraft, type UpdateReportDraftInput } from '../../api/client';
 import type { EmailVariant, RankingReport } from '../../api/types';
 
 export function EmailDraftPage() {
@@ -171,6 +172,21 @@ export function EmailDraftPage() {
     }
   }
 
+  // Approved but never sent (the send failed or was interrupted): everything is locked until it goes back to draft.
+  async function handleBackToDraft() {
+    if (!reportId || busy || report?.status !== 'APPROVED') return;
+    if (!window.confirm('Move this report back to draft?\n\nYou can then change the attachments and the email, and approve it again. Nothing is sent.')) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setReport(await backToDraft(reportId));
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (!report) {
     return (
       <AppShell>
@@ -217,6 +233,18 @@ export function EmailDraftPage() {
           onPendingChange={setPending}
         />
       </div>
+
+      {report.status === 'APPROVED' && (
+        <AlertPanel tone="warning" className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-amber-300">
+            This report is approved but wasn't sent, so the email and attachments are locked. Move it back to draft to change them.
+          </p>
+          <Button variant="secondary" disabled={busy} onClick={() => void handleBackToDraft()}>
+            {busy && <Spinner />}
+            Back to draft
+          </Button>
+        </AlertPanel>
+      )}
 
       <div className="mt-4">
         <ExtraAttachmentsCard report={report} editable={isDraftEditable(report.status) && !busy} onChange={setReport} />

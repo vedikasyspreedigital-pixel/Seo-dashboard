@@ -281,6 +281,29 @@ test("POST /api/reports/:id/reject transitions to REJECTED", async () => {
   }
 });
 
+test("POST /api/reports/:id/back-to-draft: approved, unsent report -> PENDING_APPROVAL (attachments editable again); a draft gets 409", async () => {
+  const app = createApp(unusedDataForSeoMock, "mock");
+  const client = await makeClient(`Reports API Test - back to draft ${randomUUID()}`);
+  try {
+    const run = await makeRun(client.id);
+    const report = await makePendingApprovalReport(client.id, run.id);
+
+    const early = await authedApp(app).post(`/api/reports/${report.id}/back-to-draft`);
+    assert.equal(early.status, 409);
+
+    await prisma.rankingReport.update({
+      where: { id: report.id },
+      data: { status: ReportStatus.APPROVED, approvedBy: "x@example.com", approvedAt: new Date(), lastErrorMessage: "send failed" },
+    });
+    const res = await authedApp(app).post(`/api/reports/${report.id}/back-to-draft`);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.status, "PENDING_APPROVAL");
+    assert.equal(res.body.lastErrorMessage, null);
+  } finally {
+    await cleanupClient(client.id);
+  }
+});
+
 test("POST /api/reports/:id/regenerate produces a fresh draft from the deterministic template", async () => {
   const app = createApp(unusedDataForSeoMock, "mock", undefined, {
     sendEmail: createMockEmailSender(),

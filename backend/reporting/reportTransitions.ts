@@ -54,7 +54,7 @@ export const REPORT_TRANSITIONS: Record<ReportStatus, ReportStatus[]> = {
   EMAIL_DRAFT_FAILED: [ReportStatus.REPORT_READY, ReportStatus.PENDING_ANALYSIS],
   EMAIL_DRAFTED: [ReportStatus.PENDING_APPROVAL, ReportStatus.PENDING_ANALYSIS],
   PENDING_APPROVAL: [ReportStatus.APPROVED, ReportStatus.REJECTED, ReportStatus.REPORT_READY, ReportStatus.PENDING_ANALYSIS],
-  APPROVED: [ReportStatus.SENDING, ReportStatus.PENDING_ANALYSIS],
+  APPROVED: [ReportStatus.SENDING, ReportStatus.PENDING_APPROVAL, ReportStatus.PENDING_ANALYSIS],
   SENDING: [ReportStatus.SENT, ReportStatus.APPROVED],
   REJECTED: [],
   SENT: [ReportStatus.PENDING_ANALYSIS],
@@ -236,6 +236,21 @@ export async function approveReport(reportId: string, { approvedBy }: { approved
     [ReportStatus.PENDING_APPROVAL],
     { status: ReportStatus.APPROVED, approvedBy, approvedAt: new Date() },
     "approve report (PENDING_APPROVAL -> APPROVED)",
+  );
+}
+
+/**
+ * APPROVED -> PENDING_APPROVAL. "Back to draft": an approved report whose send never finished (it failed, or the
+ * server restarted mid-send) goes back to the editable draft, so attachments / the email can be changed before
+ * approving again. Never from SENDING (a send is running) or SENT. The approval is cleared, and so is the old send
+ * error, which belonged to the approval being undone.
+ */
+export async function backToDraft(reportId: string) {
+  return guardedUpdate(
+    reportId,
+    [ReportStatus.APPROVED],
+    { status: ReportStatus.PENDING_APPROVAL, approvedBy: null, approvedAt: null, lastErrorMessage: null },
+    "back to draft (APPROVED -> PENDING_APPROVAL)",
   );
 }
 

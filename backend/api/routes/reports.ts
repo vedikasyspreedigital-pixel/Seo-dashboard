@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { prisma } from "../../db/client.js";
-import { rejectReport } from "../../reporting/reportTransitions.js";
+import { backToDraft, rejectReport } from "../../reporting/reportTransitions.js";
 import { updateReportDraft, setCustomPdfAttachment } from "../../reporting/editReportDraft.js";
 import { approveAndSendReport } from "../../reporting/approveAndSend.js";
 import { markReportSentManually, countKeywordMatches, MANUAL_SEND_FROM, MIN_KEYWORD_MATCH } from "../../reporting/markSentManually.js";
@@ -512,6 +512,21 @@ export function createReportsRouter({ sendEmail, generateExcelAttachment }: Repo
           error: `This file has only ${result.matched} of this report's ${result.total} keywords -- it looks like a different client's or an older report. Upload the report that was actually sent.`,
         });
         return;
+    }
+  });
+
+  // "Back to draft": an approved report that hasn't been sent goes back to Pending approval, so its files and
+  // email can be changed again (attachments are locked once approved).
+  router.post("/:id/back-to-draft", async (req, res) => {
+    if (!(await findOwnedReportOrRespond(req, res, req.params.id, { requireActive: true }))) return;
+    try {
+      res.json(await backToDraft(req.params.id));
+    } catch (err) {
+      if (err instanceof InvalidReportTransitionError) {
+        res.status(409).json({ error: "Only an approved report that hasn't been sent can go back to draft." });
+        return;
+      }
+      throw err;
     }
   });
 

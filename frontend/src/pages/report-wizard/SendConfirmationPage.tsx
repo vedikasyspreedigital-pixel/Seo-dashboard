@@ -17,7 +17,7 @@ import { resumeRouteForStatus } from '../../components/report/reportFlowRoute';
 import { MarkSentManuallyModal } from '../../components/report/MarkSentManuallyModal';
 import { ConsolidatedReportInfo } from '../../components/report/ConsolidatedReportInfo';
 import { BaselineReportInfo } from '../../components/report/BaselineReportInfo';
-import { approveAndSendReport, getConsolidatedHistoryFileUrl, getReport } from '../../api/client';
+import { approveAndSendReport, backToDraft, getConsolidatedHistoryFileUrl, getReport } from '../../api/client';
 import { useSession } from '../../context/SessionContext';
 import type { RankingReport } from '../../api/types';
 
@@ -262,6 +262,21 @@ export function SendConfirmationPage() {
   // Blocked only because an older email in the task has the same subject -- offer "Send anyway".
   const duplicateSubjectBlocked = DUPLICATE_SUBJECT_BLOCK.test(error ?? (report.status === 'APPROVED' ? (report.lastErrorMessage ?? '') : ''));
 
+  // Approved but not sent: back to the editable draft (files / email), then approve again.
+  async function handleBackToDraft() {
+    if (!report || report.status !== 'APPROVED' || sending) return;
+    if (!window.confirm('Move this report back to draft?\n\nYou can then change the attachments and the email, and approve it again. Nothing is sent.')) return;
+    setSending(true);
+    setError(null);
+    try {
+      await backToDraft(report.id);
+      navigate(`/reports/${report.id}/email`);
+    } catch (err) {
+      setError((err as Error).message);
+      setSending(false);
+    }
+  }
+
   function handleSendAnyway() {
     if (
       !window.confirm(
@@ -372,6 +387,11 @@ export function SendConfirmationPage() {
           {duplicateSubjectBlocked && (
             <Button variant="secondary" disabled={sending || recipients.length === 0} onClick={handleSendAnyway}>
               Send anyway
+            </Button>
+          )}
+          {report.status === 'APPROVED' && (
+            <Button variant="secondary" disabled={sending} onClick={() => void handleBackToDraft()}>
+              Back to draft
             </Button>
           )}
           <Link to={`/reports/${reportId}/email`}>
