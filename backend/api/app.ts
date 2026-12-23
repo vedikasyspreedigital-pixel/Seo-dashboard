@@ -1,5 +1,6 @@
 import { createWelcomeRouter } from "./routes/welcome.js";
 import { createWelcomeBotRouter } from "./routes/welcomeBot.js";
+import { createOpsHubRouter } from "./routes/opsHub.js";
 import express from "express";
 import multer from "multer";
 import { authRouter } from "./routes/auth.js";
@@ -122,6 +123,8 @@ export function createApp(
   // (off unless WELCOME_BOT_TOKEN is set).
   app.use("/api/welcome", createWelcomeRouter(reportingDeps.sendEmail));
   app.use("/api/bot/welcome", createWelcomeBotRouter(reportingDeps.sendEmail));
+  // Ops Hub copies the ranking history from here (token-protected, off unless OPS_HUB_FEED_TOKEN is set).
+  app.use("/api/ops-hub", createOpsHubRouter());
 
   // Reports the actual mode/endpoint this running process was constructed
   // with -- not a config file's intent, but what this process's
