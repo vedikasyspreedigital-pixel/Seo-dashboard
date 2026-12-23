@@ -123,6 +123,7 @@ The extension's popup also has a **Record** mode (pages + clicks + screenshots, 
    | `DOMAIN_INTEL_FETCH_MODE` | `agent` |
    | `DOMAIN_INTEL_AGENT_TOKEN` | a long random string (secret) — same value in the extension's Settings |
    | `GEMINI_API_KEY` | Google AI Studio key (secret) |
+   | `OPS_HUB_FEED_TOKEN` | a long random string (secret); lets Ops Hub copy the ranking history. Same value as `SERP_CONSOLE_TOKEN` on Ops Hub's worker |
 
 4. **ClickUp session files** — after `npm run setup-session` locally, copy them onto the volume:
 
