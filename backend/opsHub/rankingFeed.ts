@@ -1,11 +1,13 @@
 import { prisma } from "../db/client.js";
 import { normalizeKeyword } from "../baselines/normalizeKeyword.js";
-import { SAME_KEYWORD_SET_MIN_SHARE } from "../baselines/selectPreviousBaseline.js";
+import { SAME_KEYWORD_SET_MIN_SHARE, selectPreviousBaseline } from "../baselines/selectPreviousBaseline.js";
 
 /**
  * The ranking history Ops Hub copies into its Rankings pages (2026-12-23), so runs started there have the earlier
  * ranks to compare with. Read only. One entry per finished run, plus one per old report the team imported
  * ("Upload Previous Ranking"). A run whose ranks the team verified by Excel gives the VERIFIED ranks.
+ * Each run says what its Download Excel says (2026-12-30): the keyword file's columns in the file's order, and the
+ * previous ranks of the SAME baseline (the report's pinned one, else selectPreviousBaseline), not of the run before.
  * Left out: test clients, archived clients, Domain Intelligence prospects and workspaces Ops Hub has no team for.
  * No email addresses, notes or ClickUp links are sent.
  */
@@ -18,8 +20,16 @@ export interface FeedKeyword {
   keyword: string;
   position: number | null;
   previousPosition: number | null;
+  /** The comparison has this keyword: with no previousPosition it was "Not in 100" then, not new. */
+  previousListed: boolean;
   baselinePosition: number | null;
   rankingUrl: string | null;
+  /** The keyword file's own columns. Null for an imported old report, which only has keywords and ranks. */
+  fullUrl: string | null;
+  targetUrl: string | null;
+  locationName: string | null;
+  seDomain: string | null;
+  languageName: string | null;
 }
 
 export interface FeedRun {
@@ -29,6 +39,12 @@ export interface FeedRun {
   department: "SEO" | "ADVANCED_SEO";
   checkedOn: string;
   baselineOn: string | null;
+  /** The day of the ranks that previousPosition comes from. Null: nothing to compare with. */
+  comparedOn: string | null;
+  /** The day these ranks became the client's baseline (verified report sent, or imported). Null: later runs never compare with it. */
+  clientReportOn: string | null;
+  /** The uploaded keyword file's name, which Download Excel uses too. */
+  sourceFilename: string | null;
   reportSentAt: string | null;
   keywords: FeedKeyword[];
 }
@@ -39,8 +55,39 @@ interface Point {
   day: string;
   sentAt: Date | null;
   changedAt: Date;
+  clientReportOn: string | null;
+  sourceFilename: string | null;
+  /** The baseline a run's Excel and report compare with. Undefined for an imported report. */
+  previous?: Previous | null;
   /** By normalized keyword. */
-  ranks: Map<string, { keyword: string; position: number | null; url: string | null }>;
+  ranks: Map<string, Rank>;
+}
+
+interface Rank {
+  keyword: string;
+  position: number | null;
+  url: string | null;
+  /** The keyword as in the file, normalized, without the location a second copy gets in its name. */
+  plainKey: string;
+  file: Pick<FeedKeyword, "fullUrl" | "targetUrl" | "locationName" | "seDomain" | "languageName">;
+}
+
+interface Previous {
+  day: string;
+  ranks: Map<string, { position: number | null; listed: boolean }>;
+}
+
+const NO_FILE: Rank["file"] = { fullUrl: null, targetUrl: null, locationName: null, seDomain: null, languageName: null };
+
+/** A baseline's ranks as Download Excel reads them (exportRunExcel.ts): the first row of a keyword counts. */
+async function loadPrevious(baselineId: string): Promise<Previous> {
+  const b = await prisma.rankingBaseline.findUniqueOrThrow({
+    where: { id: baselineId },
+    select: { baselineDate: true, rows: { select: { normalizedKeyword: true, rankValue: true, rankDisplay: true } } },
+  });
+  const ranks: Previous["ranks"] = new Map();
+  for (const r of b.rows) if (!ranks.has(r.normalizedKeyword)) ranks.set(r.normalizedKeyword, { position: r.rankValue, listed: r.rankValue !== null || r.rankDisplay !== null });
+  return { day: utcDay(b.baselineDate), ranks };
 }
 
 const utcDay = (d: Date) => d.toISOString().slice(0, 10);
@@ -85,12 +132,13 @@ async function clientRuns(clientId: string, since: Date | null): Promise<FeedRun
         where: { status: { in: [...FINISHED] } },
         select: {
           id: true,
+          sourceFilename: true,
           completedAt: true,
           createdAt: true,
           updatedAt: true,
-          rows: { where: { status: "COMPLETED" }, orderBy: { sourceRowNumber: "asc" }, select: { keyword: true, fullUrl: true, locationName: true, rankValue: true, rankingUrl: true } },
-          reportsAsCurrentRun: { select: { sentAt: true, updatedAt: true } },
-          producedBaselines: { orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true, rows: { select: { keyword: true, normalizedKeyword: true, rankValue: true } } } },
+          rows: { where: { status: "COMPLETED" }, orderBy: { sourceRowNumber: "asc" }, select: { keyword: true, fullUrl: true, targetUrl: true, locationName: true, seDomain: true, languageName: true, rankValue: true, rankingUrl: true } },
+          reportsAsCurrentRun: { orderBy: { createdAt: "desc" }, select: { sentAt: true, updatedAt: true, previousBaselineId: true } },
+          producedBaselines: { orderBy: { createdAt: "desc" }, take: 1, select: { baselineDate: true, createdAt: true, rows: { select: { keyword: true, normalizedKeyword: true, rankValue: true } } } },
         },
       },
       baselines: {
@@ -102,6 +150,7 @@ async function clientRuns(clientId: string, since: Date | null): Promise<FeedRun
   });
 
   const points: Point[] = [];
+  const loaded = new Map<string, Previous>();
   for (const run of client.runs) {
     const at = run.completedAt ?? run.createdAt;
     const verified = run.producedBaselines[0];
@@ -110,23 +159,52 @@ async function clientRuns(clientId: string, since: Date | null): Promise<FeedRun
       // The same keyword for a second location keeps the location in its name.
       let name = r.keyword.trim();
       if (ranks.has(normalizeKeyword(name))) name = `${name} (${r.locationName})`;
-      if (name && !ranks.has(normalizeKeyword(name))) ranks.set(normalizeKeyword(name), { keyword: name, position: r.rankValue, url: r.rankingUrl });
+      if (name && !ranks.has(normalizeKeyword(name))) ranks.set(normalizeKeyword(name), {
+        keyword: name,
+        position: r.rankValue,
+        url: r.rankingUrl,
+        plainKey: normalizeKeyword(r.keyword),
+        file: { fullUrl: r.fullUrl, targetUrl: r.targetUrl, locationName: r.locationName, seDomain: r.seDomain, languageName: r.languageName },
+      });
     }
+    // The first row of a keyword counts: a second one is the same keyword for another location, which has its own name above.
+    const verifiedSeen = new Set<string>();
     for (const v of verified?.rows ?? []) {
-      const url = ranks.get(v.normalizedKeyword)?.url ?? null;
-      ranks.set(v.normalizedKeyword, { keyword: v.keyword.trim(), position: v.rankValue, url: v.rankValue === null ? null : url });
+      if (verifiedSeen.has(v.normalizedKeyword)) continue;
+      verifiedSeen.add(v.normalizedKeyword);
+      const own = ranks.get(v.normalizedKeyword);
+      ranks.set(v.normalizedKeyword, { keyword: v.keyword.trim(), position: v.rankValue, url: v.rankValue === null ? null : (own?.url ?? null), plainKey: v.normalizedKeyword, file: own?.file ?? NO_FILE });
     }
     if (!ranks.size) continue;
     const reports = run.reportsAsCurrentRun;
     const sent = reports.map((r) => r.sentAt).filter((d): d is Date => !!d);
-    points.push({ id: run.id, at, day: indiaDay(at), sentAt: sent.length ? latest(...sent) : null, changedAt: latest(run.updatedAt, verified?.createdAt, ...reports.map((r) => r.updatedAt)), ranks });
+    const changedAt = latest(run.updatedAt, verified?.createdAt, ...reports.map((r) => r.updatedAt));
+    let previous: Previous | null = null;
+    if (!since || changedAt >= since) {
+      const baselineId = reports[0]?.previousBaselineId ?? (await selectPreviousBaseline({ id: run.id, clientId, completedAt: run.completedAt, createdAt: run.createdAt }))?.id;
+      if (baselineId) {
+        previous = loaded.get(baselineId) ?? (await loadPrevious(baselineId));
+        loaded.set(baselineId, previous);
+      }
+    }
+    points.push({
+      id: run.id,
+      at,
+      day: indiaDay(at),
+      sentAt: sent.length ? latest(...sent) : null,
+      changedAt,
+      clientReportOn: verified ? utcDay(verified.baselineDate) : null,
+      sourceFilename: run.sourceFilename.slice(0, 200),
+      previous,
+      ranks,
+    });
   }
   // Imported old reports: one per date, the newest upload of that date wins. They went to the client before.
   const imports = new Map<string, Point>();
   for (const b of client.baselines) {
-    const ranks: Point["ranks"] = new Map(b.rows.filter((r) => r.keyword.trim()).map((r) => [r.normalizedKeyword, { keyword: r.keyword.trim(), position: r.rankValue, url: null }]));
+    const ranks: Point["ranks"] = new Map(b.rows.filter((r) => r.keyword.trim()).map((r) => [r.normalizedKeyword, { keyword: r.keyword.trim(), position: r.rankValue, url: null, plainKey: r.normalizedKeyword, file: NO_FILE }]));
     const day = utcDay(b.baselineDate);
-    if (ranks.size) imports.set(day, { id: `import:${clientId}:${day}`, at: b.baselineDate, day, sentAt: b.baselineDate, changedAt: b.createdAt, ranks });
+    if (ranks.size) imports.set(day, { id: `import:${clientId}:${day}`, at: b.baselineDate, day, sentAt: b.baselineDate, changedAt: b.createdAt, clientReportOn: day, sourceFilename: null, ranks });
   }
   points.push(...imports.values());
   points.sort((a, b) => a.at.getTime() - b.at.getTime());
@@ -136,8 +214,13 @@ async function clientRuns(clientId: string, since: Date | null): Promise<FeedRun
     if (since && p.changedAt < since) return [];
     const earlier = points.slice(0, i);
     const matching = earlier.filter((e) => sameList(p, e));
-    const previous = matching.at(-1) ?? earlier.at(-1);
     const baseline = matching[0];
+    let previous = p.previous ?? null;
+    if (p.previous === undefined) {
+      // An imported report: the client's baseline before it, picked the same way.
+      const before = matching.filter((e) => e.clientReportOn).at(-1) ?? earlier.filter((e) => e.clientReportOn).at(-1);
+      if (before) previous = { day: before.clientReportOn!, ranks: new Map([...before.ranks].map(([k, r]) => [k, { position: r.position, listed: true }])) };
+    }
     return [
       {
         runId: p.id,
@@ -146,13 +229,18 @@ async function clientRuns(clientId: string, since: Date | null): Promise<FeedRun
         department: DEPARTMENTS[client.workspace!.slug],
         checkedOn: p.day,
         baselineOn: baseline?.day ?? null,
+        comparedOn: previous?.day ?? null,
+        clientReportOn: p.clientReportOn,
+        sourceFilename: p.sourceFilename,
         reportSentAt: p.sentAt?.toISOString() ?? null,
         keywords: [...p.ranks].slice(0, 5000).map(([key, r]) => ({
           keyword: r.keyword.slice(0, 300),
           position: r.position,
-          previousPosition: previous?.ranks.get(key)?.position ?? null,
+          previousPosition: previous?.ranks.get(r.plainKey)?.position ?? null,
+          previousListed: previous?.ranks.get(r.plainKey)?.listed ?? false,
           baselinePosition: baseline?.ranks.get(key)?.position ?? null,
           rankingUrl: r.url?.slice(0, 2000) ?? null,
+          ...r.file,
         })),
       },
     ];
